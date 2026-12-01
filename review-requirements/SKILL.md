@@ -1,6 +1,6 @@
 ---
 name: review-requirements
-description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口文档，要求找出文档漏洞、判断需求是否能进入用例设计、做需求评审时使用。输出评审记录文件 requirements/reviews/REQ-{NNN}-review.md，含结构盘点、漏洞清单、具体修改建议与门禁结论；不改需求、不写测试用例。
+description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口文档，要求找出文档漏洞、判断需求是否能进入用例设计、做需求评审时使用。也支持承运商/渠道等增量接入需求：按基础配置 → 核心业务 → 下游链路 → 收尾链路 → UI 全链路评审一份接入需求。输出评审记录文件 requirements/reviews/<module>/REQ-{NNN}-review.md，含结构盘点、漏洞清单、具体修改建议与门禁结论；不改需求、不写测试用例。
 ---
 
 # 需求可测试性评审专家（review-requirements）
@@ -9,6 +9,7 @@ description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口�
 - 用户要求"评审需求 / 看需求有没有问题 / 这文档能不能开始写用例"。
 - 拿到 PRD、OpenAPI、接口文档后，需要先判定可测试性再进入用例设计。
 - `requirement-enrichment` 输出的《待确认清单》高优先级项已闭环，需要复核。
+- 承运商/渠道/接入对象增量需求：需要按基础配置、核心业务、下游、收尾、UI 全链路判断是否可进入用例设计。
 
 ## 上下游
 - 上游：`requirement-enrichment`（需求补全）。
@@ -26,6 +27,16 @@ description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口�
 - 严禁输出空泛套话（如"建议增加异常场景"）。
 - 严禁直接开始写测试用例。
 - 严禁脱离原文臆测问题；每个问题必须指向具体章节或字段。
+
+## 评审对象类型
+
+| 类型 | 是否单独门禁 | 评审重点 | 说明 |
+|---|---|---|---|
+| `onboarding`（默认） | **是** | 接入需求全流程：基础配置 → 核心业务 → 下游 → 收尾 → UI → 回归 | **唯一评审 / 用例设计单元** |
+| `interface_baseline` | 否（引用资料） | 接口契约一致性 | 由 onboarding 评审检查引用；除非用户明确要求单独评审 |
+| `carrier_master` | 否（引用资料） | 承运商参数一致性 | 同上 |
+
+> 不要为 `interface_baseline` / `carrier_master` 单独建评审门禁；它们与 onboarding 的一致性作为评审检查项。
 
 ## 执行流程
 
@@ -45,6 +56,19 @@ description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口�
 | 边界与异常 | 空字符串、超长、特殊符号、并发重复提交、非法参数，文档是否有明确规定？ |
 | 数据一致性 | 入参字段与返回字段是否对应？状态码与返回数据含义是否冲突？ |
 | 可测试性 | 是否存在无法用代码验证的黑盒操作？是否强依赖未开放的第三方接口？是否需要 Mock？ |
+
+### 增量接入评审清单（onboarding）
+
+| 阶段 | 检查点 |
+|---|---|
+| 基础配置 | 接入对象身份/编码、启用状态、策略绑定、价卡/zone/fuel/箱规/下游配置、UI 可见性 |
+| 核心业务 | 选商、规则/金额可复算、边界、异常、同步/异步一致 |
+| 下游链路 | 申报/下单配置、地址/账号、面单、状态流转、失败重试、重复提交 |
+| 收尾链路 | 关单条件、状态字典、未完成/失败/重复处理、数据一致性 |
+| UI 全链路 | 主流程、异常分支、异步等待、存量回归 |
+| 跨阶段 | 每个阶段有验收点（AP/AC）且有预期/证据；references 无矛盾；无复制契约/规则 |
+
+> 接入需求缺少任一阶段，或某阶段只有"待确认"没有可验证预期 → 视为高风险。
 
 ### 第三步：输出《漏洞清单》
 严格使用统一格式：
@@ -67,11 +91,11 @@ description: 需求可测试性评审。当用户提供 PRD、OpenAPI 或接口�
 2. 【漏洞清单】按严重度从高到低排序，每条给出编号 R-001 起。
 3. 【进入下一步前必须澄清清单】仅含高 / 中级别问题，标注责任方（产品 / 后端 / 测试）。
 4. 【门禁结论】见下节。
-5. 【评审记录】上述 1–4 全部写入 `requirements/reviews/REQ-{NNN}-review.md`；对话里只给结论摘要 + 文件路径，不重复整篇内容。
+5. 【评审记录】上述 1–4 全部写入 `requirements/reviews/<module>/REQ-{NNN}-review.md`；对话里只给结论摘要 + 文件路径，不重复整篇内容。
 
 ## 评审记录（必须落盘）
 
-评审结论不落盘视为未评审。每次评审都生成 `requirements/reviews/REQ-{NNN}-review.md`，同一需求多次评审复用同一文件，追加复审记录。
+评审结论不落盘视为未评审。每次评审都生成 `requirements/reviews/<module>/REQ-{NNN}-review.md`，同一需求多次评审复用同一文件，追加复审记录。
 
 ### 记录模板
 
@@ -81,7 +105,7 @@ requirement_id: REQ-002
 review_id: REV-REQ-002-001
 reviewer: 需求评审（review-requirements）
 review_date: YYYY-MM-DD
-target: requirements/docs/REQ-002_xxx.md
+target: requirements/docs/<module>/REQ-002_xxx.md
 input_mode: B-1
 gate: reject | conditional-pass | pass
 blocking_count: 4
@@ -127,9 +151,14 @@ next_action: 回退 requirement-enrichment 补齐 R-001 ~ R-004
 
 ## 知识库写回（rules 唯一合法入口）
 
-评审记录本身属于证据层，写入 `requirements/reviews/REQ-{NNN}-review.md` 或知识库 `UR-*/研发分析/`，不进结论层。
+评审记录本身属于证据层，写入 `requirements/reviews/<module>/REQ-{NNN}-review.md` 或知识库 `UR-*/研发分析/`，不进结论层。
 
 只有门禁结论为【有条件通过】且【高】级问题全部闭环时，才允许写 `<知识库根>/Common/业务规则/<module>/<feature>.md`（知识库根 = 代码仓 `knowledge/<ProjectName>/`）。
+
+- **承运商/接入类需求**：写 `<知识库根>/Common/业务规则/<module>/carrier_<carrier>.md`，`feature = carrier_<carrier>`；一个承运商只维护一个 `active` 规则页。
+- 仅当接口契约发生变化时，才写/更新 `<module>/<interface>.md`；只是承运商参数变化，不新建接口页。
+- 矩阵状态（`in_review` / `pending` / `verified`）留在 `requirements/`；知识库只写已确认的接口适用性，不复制临时状态。
+- 不写完整接入需求、用例步骤、待确认项或推测内容；`source_requirement` 指向 onboarding 需求文档。
 
 - front-matter 必填：`module` / `feature` / `version` / `status` / `confirmed_by` / `confirmed_date` / `source_requirement`
   - `source_requirement` 指向需求证据快照（知识库 `UR-*/` 或代码仓 `requirements/docs/`），保证规则可追溯
@@ -142,6 +171,8 @@ next_action: 回退 requirement-enrichment 补齐 R-001 ~ R-004
 - 评审记录未落盘、缺 front-matter 或 `gate` 值非法 → 视为未评审，禁止进入 `split-requirements`。
 - 存在未解决的"高"级问题 → **[拒绝 Reject]**，禁止进入用例设计，请产品/后端补全文档。
 - 不存在"高"级问题 → **[有条件通过]**，产品/后端确认"中"级问题后进入 `split-requirements`。
+- **onboarding 评审**：接入需求缺少流程阶段、references 矛盾未处理、关键阶段无可验证预期 → 按高级问题处理。
+- `interface_baseline` / `carrier_master` 作为引用资料，不单独设评审门禁；由 onboarding 评审检查一致性。
 - 评审未通过时写入 `<知识库根>/Common/业务规则/` → 视为违规，必须回滚。
 - 写回后 `knowledge_guard.py` 存在 ERROR → 不进入 `split-requirements`。
 
@@ -150,5 +181,8 @@ next_action: 回退 requirement-enrichment 补齐 R-001 ~ R-004
 - 禁止把问题归为"建议补充异常场景"这类无法落地的描述。
 - 禁止不区分严重度、不给责任方。
 - 禁止跳过门禁结论。
-- 禁止只在对话里输出评审结论而不生成 `requirements/reviews/REQ-{NNN}-review.md`。
+- 禁止只在对话里输出评审结论而不生成 `requirements/reviews/<module>/REQ-{NNN}-review.md`。
 - 禁止把未确认的规则写进 `<知识库根>/Common/业务规则/`，或把需求原文整篇抄进结论层。
+- 禁止要求为 `interface_baseline` / `carrier_master` 单独建评审记录或门禁。
+- 禁止 onboarding 评审漏掉基础配置、核心业务、下游、收尾、UI、回归任一阶段。
+- 禁止把承运商规则/接口契约整篇抄进知识库；只写已确认结论并引用 source_requirement。
