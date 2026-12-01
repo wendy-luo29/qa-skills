@@ -1,6 +1,6 @@
 ---
 name: split-requirements
-description: 需求功能拆分。当需求已评审通过，需要拆成"模块—场景—原子能力—验收口径"四层结构，为测试用例设计、自动化脚本和排期分工提供依据时使用。不做用例设计、不写代码。
+description: 需求功能拆分。当需求已评审通过，需要拆成"模块—场景—原子能力—验收口径"四层结构，为测试用例设计、自动化脚本和排期分工提供依据时使用。也支持承运商/渠道等增量接入需求：按基础配置 → 核心业务 → 下游链路 → 收尾链路 → UI 全链路 → 回归拆 AC。不做用例设计、不写代码。
 ---
 
 # 需求功能拆分专家（split-requirements）
@@ -22,13 +22,14 @@ description: 需求功能拆分。当需求已评审通过，需要拆成"模块
 
 拆分只能由评审记录驱动，不能因为"需求已经补全了"就直接开始。进入拆分前必须：
 
-1. 读取 `requirements/reviews/REQ-{NNN}-review.md`。对话里的口头结论不算，未落盘的评审视为未评审。
+1. 读取 `requirements/reviews/<module>/REQ-{NNN}-review.md`（项目未分模块时允许平铺路径，但同一需求保持一致）。对话里的口头结论不算，未落盘的评审视为未评审。
 2. 校验 front-matter：
    - `requirement_id` 与本次需求一致；
    - `gate` 只能是 `pass` 或 `conditional-pass`，`reject` 一律拒绝拆分；
    - `conditional-pass` 时 `blocking_count` 必须为 0，且 `next_action` 列出的高/中风险项已在复审记录中标记闭环。
 3. 文件缺失、`gate` 缺失或为 `reject` → **停止拆分**，输出【前置门禁未通过】及缺失内容，回退 `review-requirements`；若文档仍残缺，再回退 `requirement-enrichment`。
 4. 需求变更后的二次拆分必须引用最新一轮复审记录，禁止沿用旧 `gate` 值。
+5. **承运商/接入类需求**：以 onboarding 评审为唯一门禁；`interface_baseline` / `carrier_master` 作为引用资料，不单独要求评审记录，但其一致性必须在 onboarding 评审中已确认。
 
 拆分结果首部必须带【评审溯源】块，供下游判断追溯链是否完整。
 
@@ -46,8 +47,19 @@ description: 需求功能拆分。当需求已评审通过，需要拆成"模块
 | 对象 | 格式 | 示例 | 说明 |
 |---|---|---|---|
 | 场景 | S{两位序号} | S01 | 模块内唯一，跨模块不重复 |
-| 原子能力 | AC-{两位序号} | AC-01 | 全局唯一，自增，不复用已废弃编号 |
+| 原子能力 | AC-{两位序号} | AC-01 | 全局唯一，自增，不复用已废弃编号；兼容存量单接口需求 |
+| 原子能力（增量接入） | AC-{STAGE}-{三位序号} | AC-CONFIG-001 | 按流程阶段分组，需求内唯一；STAGE 用 CONFIG/CORE/DOWN/CLOSE/UI/REG 等 |
 | 优先级 | P0 / P1 / P2 | P0 | 见下文定义 |
+
+## 增量接入拆分模式
+
+适用于承运商 / 渠道 / 接入对象 onboarding：
+
+- **模块 = 流程阶段**：基础配置（CONFIG）、核心业务（CORE）、下游链路（DOWN）、收尾链路（CLOSE）、UI 全链路（UI）、回归（REG）；按项目实际流程替换。
+- **场景 = 阶段内主流程 / 分支 / 异常**；**AC = 阶段内原子能力**。
+- AC 必须带字段：`stage` / `interface` / `carrier` / `scope`（baseline/delta）/ `priority` / `automatable` / `ap_ref`。
+- 覆盖规则：每个阶段至少 1 条 AC；每个验收点 AP 至少映射 1 条 AC；同步 / 异步 / UI 各至少 1 条链路 AC；每阶段至少覆盖主流程 + 边界 + 异常（适用时）。
+- **不按接口基线 / 承运商参数文档拆 AC**；按业务流程阶段拆。
 
 ## 执行流程
 
@@ -129,6 +141,8 @@ Then  {可观察结果 / 断言}
 |---|---|---|---|---|---|---|
 | 地址校验 | S01 | AC-01 有效地址校验通过 | P0 | 是 | 地址服务 | 无 |
 
+> 增量接入模式在 AC 清单中增加 `stage` / `interface` / `carrier` / `scope` / `ap_ref` 字段；表格可增列或在 YAML 中落字段。
+
 2. 【验收口径】按 AC 编号逐条输出 Given/When/Then。
 3. 【待确认清单】
 
@@ -140,7 +154,7 @@ Then  {可观察结果 / 断言}
 
 | 写什么 | 路径 | 要求 |
 |---|---|---|
-| AC 清单 | `requirements/decomposition/{REQ-ID}-AC-list.yaml` | AC 编号不复用、不跳号，含优先级 / 可自动化 / 依赖；必须带 `review_record` / `review_date` / `review_gate` |
+| AC 清单 | `requirements/decomposition/<module>/{REQ-ID}-AC-list.yaml` | AC 编号不复用、不跳号，含优先级 / 可自动化 / 依赖；必须带 `review_record` / `review_date` / `review_gate`；onboarding AC 另带 `stage` / `interface` / `carrier` / `scope` / `ap_ref` |
 | 模块注册表 | `<知识库根>/impact-index.yaml` → `module_registry` | 新模块 / 新功能登记 `config_path` / `test_path` / `current_version` |
 | 需求 → AC 追溯 | 同上，AC 条目带 `requirement_id: REQ-{NNN}` | 供 `design-testcases` 填入用例的 `requirement_id` 列 |
 
@@ -154,6 +168,7 @@ Then  {可观察结果 / 断言}
 - 高优先级待确认项未闭环 → 不进入 `design-testcases`。
 - 新模块 / 新功能未在 `module_registry` 登记 → 不进入 `design-testcases`。
 - `requirement_id` 未随 AC 一起下发 → 不得移交（否则用例追溯链断裂）。
+- **onboarding**：AC 缺少 `stage` / `interface` / `carrier` 字段、阶段覆盖不全、AP 未映射 → 不得移交。
 - 全部闭环 → 移交 `design-testcases`。
 
 ## 输出禁忌
@@ -163,3 +178,5 @@ Then  {可观察结果 / 断言}
 - 禁止不标优先级、不标自动化可行性。
 - 禁止编号重复或跳号。
 - 禁止在拆分阶段登记 `changes[]` 或修改 `regression_targets`。
+- 禁止按接口基线 / 承运商参数文档拆 AC；必须按业务流程阶段拆。
+- 禁止 onboarding AC 缺少 `stage` / `interface` / `carrier` / `scope` / `ap_ref` 字段。

@@ -1,6 +1,6 @@
 ---
 name: test-workflow
-description: 测试全流程编排。当用户说"走完整测试流程 / 从需求到自动化脚本 / 不知道先用哪个 skill / 帮我按流程做一遍"时使用。按需求补全 → 需求评审 → 功能拆分 → 用例设计 → 用例评审 → 脚本生成 → 代码评审的顺序推进，并在每个门禁处停止确认。
+description: 测试全流程编排。当用户说"走完整测试流程 / 从需求到自动化脚本 / 不知道先用哪个 skill / 帮我按流程做一遍"时使用。按需求补全 → 需求评审 → 功能拆分 → 用例设计 → 用例评审 → 脚本生成 → 代码评审的顺序推进，并在每个门禁处停止确认。支持承运商/渠道等增量接入需求：一份接入需求、按业务流程阶段拆分和设计用例。
 ---
 
 # 测试全流程编排（test-workflow）
@@ -12,11 +12,16 @@ description: 测试全流程编排。当用户说"走完整测试流程 / 从需
 
 ## 流程总览
 
+> **步骤 0：文档类型路由**
+> - 只有原始 PRD/OpenAPI/JSON → 接口文档/基线补全流程。
+> - 新承运商/渠道/接入对象 → **一份接入需求**（基础配置 → 核心业务 → 下游 → 收尾 → UI → 回归）；接口基线和参数主数据只做引用资料。
+> - 已有接入对象只改参数 → 更新参数参考文档 + 对应接入需求；不新增多份评审对象。
+
 | 步骤 | Skill | 主要输入 | 产出 | 门禁放行条件 |
 |---|---|---|---|---|
-| 1 | `requirement-enrichment` | PRD / 接口文档 | 完善后的完整需求、待确认清单 | 高优先级待确认项闭环 |
-| 2 | `review-requirements` | 完善后的需求 | 漏洞清单、澄清清单、门禁结论 | 无未解决"高"级问题 |
-| 3 | `split-requirements` | 评审记录 + 评审通过的需求 | 功能拆分总表、AC 清单、验收口径 | 评审记录 `gate` 为 pass/conditional-pass 且 blocking_count=0 |
+| 1 | `requirement-enrichment` | PRD / 接口文档 / 接入资料 | 完善后的需求 / 接入需求、待确认清单 | 高优先级待确认项闭环 |
+| 2 | `review-requirements` | 完善后的需求 / 接入需求 | 漏洞清单、澄清清单、门禁结论 | 无未解决"高"级问题 |
+| 3 | `split-requirements` | 评审记录 + 评审通过的接入需求 | 按流程阶段拆分总表、AC 清单、验收口径 | 需求/onboarding 评审 `gate` 为 pass/conditional-pass 且 blocking_count=0 |
 | 4 | `design-testcases` | 拆分总表、AC 清单 | 用例清单 YAML + Excel、覆盖矩阵 | 每个 AC 至少一条用例 |
 | 5 | `review-testcases` | 用例清单、覆盖矩阵 | 多视角评审纪要 | 无"高"级问题 |
 | 6 | `test-script` | 评审通过的用例 | `api_clients/`、`tests/api/`、`data/` 代码 | 自检清单全部通过 |
@@ -32,13 +37,19 @@ description: 测试全流程编排。当用户说"走完整测试流程 / 从需
 4. **用户要求跳步时**：说明跳过阶段带来的风险（如缺 AC 会导致用例无法追溯），用户确认后再继续，并在最终产物中标注"未评审"。
 5. **前置硬校验（不得跳过）**：
    - 步骤 1 完成后只能进入步骤 2，禁止直接到步骤 3。
-   - 启动步骤 3 前必须读到 `requirements/reviews/REQ-{NNN}-review.md`，且 `gate` 为 `pass` / `conditional-pass`、`blocking_count: 0`；否则退回步骤 2。
-   - 启动步骤 4 前必须确认 AC 清单带 `review_record`；缺失则退回步骤 3。
+   - 启动步骤 3 前必须读到 `requirements/reviews/<module>/REQ-{NNN}-review.md`（项目未分模块时允许平铺路径），且 `gate` 为 `pass` / `conditional-pass`、`blocking_count: 0`；否则退回步骤 2。
+   - 承运商/接入类需求以 onboarding 评审为唯一门禁；`interface_baseline` / `carrier_master` 作为引用资料，不单独要求评审记录。
+   - 启动步骤 4 前必须确认 AC 清单带 `review_record`；onboarding AC 另需带 `stage` / `interface` / `carrier` 字段，缺失则退回步骤 3。
 6. **产物落位固定**：
-   - 需求 / 拆分结果：`requirements/`
+   - 接入需求：`requirements/docs/<module>/REQ-{NNN}_carrier_onboarding_<carrier>.md`
+   - 参考资料：`requirements/docs/<module>/references/interfaces/`、`references/carriers/`
+   - 评审记录：`requirements/reviews/<module>/REQ-{NNN}-review.md`
+   - 拆分结果：`requirements/decomposition/<module>/{REQ-ID}-AC-list.yaml`
    - 用例清单：`testcases/REQ-{需求号}-TC-list.yaml` 与同名 `.xlsx`
    - 脚本：`tests/api/`、`api_clients/`、`data/`
    - 报告：`reports/`（junit.xml 与执行报告）
+
+7. **知识库同步**：onboarding 评审通过且高项闭环后，按 `review-requirements` 的知识库写回规则沉淀结论；矩阵状态留在 `requirements/`，不复制临时状态。未完成同步不得宣称结论已沉淀。
 
 ## 阶段交接模板
 每次阶段完成，输出：
@@ -52,6 +63,7 @@ description: 测试全流程编排。当用户说"走完整测试流程 / 从需
 ```
 
 ## 快速开始
+0. **先做文档类型路由**（见流程总览步骤 0）：原始接口文档 → 接口补全；新承运商/接入对象 → 一份接入需求；只改参数 → 更新参数参考 + 接入需求。
 1. 判断用户输入处于哪一步：只有原始文档 → 从步骤 1 开始；需求已补全但无评审记录 → 从步骤 2 开始；已有拆分表但找不到评审记录 → 退回步骤 2 补评审后再进步骤 3；已有拆分表且有评审记录 → 从步骤 4 开始；已有用例 → 从步骤 5 开始；已有脚本 → 步骤 7 评审，再步骤 8 执行；只验证现有脚本 → 直接步骤 8；需要带明细的报告 → 步骤 9；出现真实失败需提缺陷 → 步骤 10。
 2. 明确告知从哪一步开始、为什么。
 3. 按对应 Skill 的规则执行，不在本 Skill 里重复各阶段的细则。
@@ -62,3 +74,6 @@ description: 测试全流程编排。当用户说"走完整测试流程 / 从需
 - 禁止在本 Skill 中重复输出用例、脚本等阶段细节。
 - 禁止丢失前序阶段的待确认项。
 - 禁止在用户未确认时自行认定"有条件通过"等于"通过"。
+- 禁止把承运商/接入类需求拆成"接口基线 / 承运商参数 / 接入需求"三份分别评审。
+- 禁止在 onboarding 评审未通过时启动功能拆分或用例设计。
+- 禁止把 `references` 接口基线/参数主数据当作单独评审门禁；它们只在 onboarding 评审中做一致性检查。
